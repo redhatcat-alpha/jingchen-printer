@@ -70,6 +70,29 @@
   details summary{cursor:pointer;font-weight:600;font-size:12px;color:#374151;margin:6px 0}
   details .grid2{margin-top:8px}
   kbd{background:#f3f4f6;border:1px solid #d1d5db;border-bottom-width:2px;border-radius:4px;padding:1px 5px;font:11px var(--mono)}
+
+  /* ---- designer ---- */
+  .wrap{grid-template-columns:330px minmax(540px,1fr) 380px}
+  @media (max-width:1420px){.wrap{grid-template-columns:320px 1fr}.col-right{grid-column:1/-1}}
+  @media (max-width:900px){.wrap{grid-template-columns:1fr}.col-right{grid-column:auto}}
+  .label-tabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
+  .label-tab{border:1px solid var(--line);border-radius:9px;padding:5px 10px;background:#f8fafc;color:#374151;font-size:12px;font-weight:600;display:inline-flex;gap:6px;align-items:center;cursor:pointer}
+  .label-tab:hover{background:#eef2ff}
+  .label-tab.active{background:#fff;border-color:var(--brand);color:var(--brand-dark);box-shadow:0 0 0 2px rgba(251,75,66,.12)}
+  .label-tab .x {color:#9ca3af;font-weight:700;font-size:13px;padding:0 2px;border-radius:4px}
+  .label-tab .x:hover{color:#dc2626;background:#fee2e2}
+  .toolbox{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:10px;padding:8px;background:#f8fafc;border:1px solid var(--line);border-radius:10px}
+  .toolbox .tlabel{font-size:11px;color:var(--muted);font-weight:700;margin-right:2px}
+  .design-workspace{background:repeating-conic-gradient(#eef2f7 0% 25%, #ffffff 0% 50%) 50% / 22px 22px;border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;justify-content:center;align-items:flex-start;min-height:380px;overflow:auto}
+  .canvas-wrap{position:relative;display:inline-block;line-height:0;background:#fff;box-shadow:0 6px 22px rgba(15,23,42,.14);flex:none;touch-action:none}
+  .canvas-wrap #preview{display:block;max-width:none;height:auto;image-rendering:pixelated;background:#fff;box-shadow:none;cursor:crosshair;touch-action:none}
+  #designOverlay{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+  .prop-empty{color:var(--muted);font-size:12px;line-height:1.8}
+  .layer{display:flex;align-items:center;gap:8px;padding:5px 7px;border-radius:7px;cursor:pointer;font-size:12px;margin-top:4px}
+  .layer:hover{background:#f3f4f6}
+  .layer.active{background:#eef2ff;outline:1px solid #c7d2fe}
+  .layer .el-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+  .props-head{font-size:11px;color:var(--muted);margin-bottom:8px}
 </style>
 </head>
 <body>
@@ -184,20 +207,37 @@
       </details>
       <div class="sep"></div>
       <div class="row">
-        <button class="primary" id="btnPrint" disabled>🖨 打印标签</button>
+        <button class="primary" id="btnPrint" disabled>🖨 打印当前标签</button>
+        <button class="ghost" id="btnPrintAll" disabled>🖨 打印全部标签</button>
         <button class="ghost" id="btnCancel" disabled>取消打印</button>
         <span class="note" id="printState">未开始</span>
       </div>
       <div class="progress"><i id="progressBar"></i></div>
     </div>
+
+    <div class="card">
+      <h2>3. 批量打印 <span class="hint">一行一条记录；{{1}} {{2}} … 引用列</span></h2>
+      <label>批量数据（逗号或 Tab 分隔，一行一条记录）
+        <textarea id="batchData" rows="4" placeholder="商品A,6901234567892,12.50&#10;商品B,6901234567893,18.00"></textarea>
+      </label>
+      <div class="grid2" style="margin-top:8px">
+        <label>每条记录份数<input type="number" id="batchCopies" value="1" min="1" max="99"></label>
+      </div>
+      <div class="note" style="margin-top:6px">当前标签的文本 / 二维码 / 一维码内容里可用：<code>{{1}}</code> … 列，<code>{{item}}</code> 整行，<code>{{index}}</code> 行号。</div>
+      <div class="row" style="margin-top:8px">
+        <button class="primary" id="btnBatchPrint" disabled>批量打印</button>
+        <span class="note" id="batchState">按行依次渲染并打印当前标签；中途可按「取消打印」。</span>
+      </div>
+    </div>
   </div>
 
-  <!-- ================= 中列：内容定义 ================= -->
+  <!-- ================= 中列：设计区域 ================= -->
   <div class="col-mid">
     <div class="card">
-      <h2>3. 定义打印内容 <span class="hint">坐标单位 mm，原点左上</span></h2>
-      <div id="elements"></div>
-      <div class="add-row">
+      <h2>4. 设计区域 <span class="hint" id="geomInfo"></span></h2>
+      <div class="label-tabs" id="labelTabs"></div>
+      <div class="toolbox">
+        <span class="tlabel">工具箱</span>
         <button class="ghost small" data-add="text">＋ 文本</button>
         <button class="ghost small" data-add="barcode">＋ 一维码</button>
         <button class="ghost small" data-add="qr">＋ 二维码</button>
@@ -207,38 +247,28 @@
         <input type="file" id="labelImageFile" accept="image/*" style="display:none">
         <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" style="display:none">
       </div>
-      <div class="note" id="fontState" style="margin-top:6px">字体：每个文本元素可在卡片里选择字体；上传的自定义字体会出现在所有文本的字体下拉框中。</div>
+      <div class="design-workspace" id="designWorkspace">
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="preview" width="320" height="240"></canvas>
+          <canvas id="designOverlay"></canvas>
+        </div>
+      </div>
+      <div class="note" id="fontState" style="margin-top:8px">字体：文本元素选中后在右侧「属性」里选择字体；上传的自定义字体会出现在所有文本的字体下拉框中。</div>
       <div class="note" style="margin-top:6px">
-        画布会按 DPI 栅格化成 1-bit 点阵，经 <code>0x85/0x84/0x83</code> 行指令发送给打印机。
-        条码用 CODE128（JsBarcode），二维码用 QR Code Model 2（qrcode-generator）；「整图标签」把图片作为一张完整标签（按比例适应，可在图片元素里切换 拉伸 / 完整 / 裁剪填满）。
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>4. 批量打印 <span class="hint">一行一条记录；{{1}} {{2}} … 引用列</span></h2>
-      <label>批量数据（逗号或 Tab 分隔，一行一条记录）
-        <textarea id="batchData" rows="4" placeholder="商品A,6901234567892,12.50&#10;商品B,6901234567893,18.00"></textarea>
-      </label>
-      <div class="grid2" style="margin-top:8px">
-        <label>每条记录份数<input type="number" id="batchCopies" value="1" min="1" max="99"></label>
-        <div class="note" style="align-self:end">文本 / 二维码 / 一维码内容里可用：<code>{{1}}</code> … 列，<code>{{item}}</code> 整行，<code>{{index}}</code> 行号。</div>
-      </div>
-      <div class="row" style="margin-top:8px">
-        <button class="primary" id="btnBatchPrint" disabled>批量打印</button>
-        <span class="note" id="batchState">按行依次渲染并打印；中途可按「取消打印」。</span>
+        在画布上<b>点击</b>元素选中，<b>拖动</b>可调整位置；右侧「属性」面板修改内容 / 坐标 / 字体 / 尺寸。
+        顶部标签页可同时设计多个标签：点「＋ 新标签」新增空白标签，「复制标签」复制当前标签。
       </div>
     </div>
   </div>
 
-  <!-- ================= 右列：预览 + 日志 ================= -->
+  <!-- ================= 右列：属性 + 日志 ================= -->
   <div class="col-right">
     <div class="card">
-      <h2>5. 预览 <span class="hint" id="geomInfo"></span></h2>
-      <div class="canvas-box"><canvas id="preview" width="320" height="240"></canvas></div>
-      <div class="note" style="margin-top:8px">灰色边框表示整张标签；超宽部分会被打印头裁剪。打印前会自动按当前设置重绘。</div>
+      <h2>属性 <span class="hint" id="propHint">点击画布元素，或在下方图层中选择</span></h2>
+      <div id="props"></div>
     </div>
     <div class="card">
-      <h2>6. 通信日志 <span class="hint">TX=下发  RX=打印机通知</span>
+      <h2>通信日志 <span class="hint">TX=下发  RX=打印机通知</span>
         <span style="flex:1"></span>
         <button class="ghost small" id="btnExportLog" title="把日志、机型、协议版本、参数导出为 JSON 文件">导出诊断</button>
         <button class="ghost small" id="btnClearLog">清空</button>
@@ -409,7 +439,7 @@ const S = {
   dpi:203, headPx:384, labelW:40, labelH:30, threshold:128,
   density:5, copies:1, labelType:1, countsMode:'auto', printStartVariant:'auto', protoOverride:'auto', pageStartMode:'auto',
   speedByte:0, chunkSize:20, chunkGap:3, rowGap:2,
-  customFonts:[], elements:[], nextId:1
+  customFonts:[], labels:[], activeLabelId:null, nextLabelId:1, selectedId:null, elements:[], nextId:1
 };
 const BASE_FONTS = [
   ['默认（系统无衬线）','"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif'],
@@ -436,7 +466,9 @@ const DEFAULTS = () => ([
   {id:S.nextId++, type:'qr', value:'https://www.niimbot.com', x:30.5, y:1.5, size:9.5},
   {id:S.nextId++, type:'barcode', value:'6901234567892', x:2, y:15, w:36, h:13, showText:true}
 ]);
-S.elements = DEFAULTS();
+S.labels = [{id:S.nextLabelId++, name:'标签 1', elements:DEFAULTS()}];
+S.activeLabelId = S.labels[0].id;
+S.elements = S.labels[0].elements;
 
 /* =====================================================================
  * 3. 日志 / 提示 / UI 小工具
@@ -505,6 +537,7 @@ function setConnUI(on, label){
   $('btnCaps').disabled = !on;
   $('btnPrint').disabled = !on || S.printing;
   $('btnBatchPrint').disabled = !on || S.printing;
+  $('btnPrintAll').disabled = !on || S.printing;
   $('btnCancel').disabled = !S.printing || !on;
 }
 function setPrintState(txt){ $('printState').textContent = txt; }
@@ -734,11 +767,12 @@ function autoFitLabel(){
     const wasDefault = isDefaultTemplate();
     $('labelW').value = newW; S.labelW = newW;
     if(S.labelH < 20){ $('labelH').value = 30; S.labelH = 30; }
-    if(wasDefault){ S.elements = narrowTemplate(); renderElements(); }
+    if(wasDefault){ setActiveElements(narrowTemplate()); S.selectedId=null; }
     const msg = '检测到窄幅打印头：'+S.headPx+'px @'+S.dpi+'dpi，最大可打印宽约 '+maxWmm.toFixed(1)+'mm；'
       + '已将标签宽从 40mm 调整为 '+newW+'mm'+(wasDefault?'并套用窄标签模板（12×30mm）':'，请调整内容坐标/尺寸');
     log('info', msg); toast(msg, 6000);
   }
+  renderUI();
 }
 
 /* =====================================================================
@@ -782,13 +816,82 @@ function elTemplate(el){
   }
   return head;
 }
-function renderElements(){
-  const box=$('elements'); box.innerHTML='';
-  for(const el of S.elements){
-    const div=document.createElement('div');
-    div.className='el'; div.dataset.id=String(el.id); div.innerHTML=elTemplate(el);
-    box.appendChild(div);
+function activeLabel(){ return S.labels.find(l=>l.id===S.activeLabelId) || S.labels[0]; }
+function setActiveElements(arr){ const lab=activeLabel(); if(lab) lab.elements=arr; S.elements=arr; }
+function getSelectedEl(){ return S.elements.find(e=>e.id===S.selectedId)||null; }
+function renderLabelTabs(){
+  const box=$('labelTabs'); if(!box) return;
+  let html='';
+  S.labels.forEach(lab=>{
+    html+='<button class="label-tab'+(lab.id===S.activeLabelId?' active':'')+'" data-label-id="'+lab.id+'"><span>'+esc(lab.name)+'</span>'
+      +(S.labels.length>1?'<span class="x" data-del-label="'+lab.id+'" title="删除标签">×</span>':'')+'</button>';
+  });
+  html+='<button class="ghost small" id="btnAddLabel">＋ 新标签</button>';
+  html+='<button class="ghost small" id="btnDupLabel">复制标签</button>';
+  html+='<button class="ghost small" id="btnDelLabel"'+(S.labels.length>1?'':' disabled')+'>删除当前标签</button>';
+  box.innerHTML=html;
+}
+function renderProps(){
+  const box=$('props'); if(!box) return;
+  const el=getSelectedEl();
+  if(el){
+    $('propHint').textContent='已选中 · '+({text:'文本',image:'图片',barcode:'一维码',qr:'二维码'}[el.type]||el.type);
+    box.innerHTML='<div class="el" data-id="'+el.id+'">'+elTemplate(el)+'</div>';
+  }else{
+    $('propHint').textContent='未选中元素';
+    const lab=activeLabel();
+    let html='<div class="prop-empty">点击画布上的元素选中；拖动元素可移动位置。<br>当前标签：<b>'+esc(lab.name)+'</b>，共 '+S.elements.length+' 个元素。</div>';
+    html+='<label style="margin-top:8px">标签名称<input type="text" id="labelNameInput" value="'+esc(lab.name)+'"></label>';
+    html+='<div style="margin-top:10px;font-size:12px;font-weight:700">图层（点击选中）</div>';
+    if(!S.elements.length){
+      html+='<div class="prop-empty">空标签：用上方工具箱添加元素。</div>';
+    }else{
+      html+='<div id="layerList">';
+      S.elements.slice().reverse().forEach(e=>{
+        const nm = e.type==='text' ? String(e.text==null?'':e.text).replace(/\n/g,' ').slice(0,18)
+          : (e.type==='image' ? (e.name||'图片') : String(e.value==null?'':e.value).slice(0,18));
+        html+='<div class="layer" data-layer="'+e.id+'"><span class="tag '+e.type+'">'+({text:'文本',image:'图片',barcode:'一维码',qr:'二维码'}[e.type])+'</span><span class="el-name">'+esc(nm)+'</span></div>';
+      });
+      html+='</div>';
+    }
+    box.innerHTML=html;
   }
+}
+function renderUI(){ renderLabelTabs(); renderProps(); }
+function switchLabel(id){
+  if(S.printing){ toast('打印中不能切换标签'); return; }
+  const lab=S.labels.find(l=>l.id===id); if(!lab) return;
+  S.activeLabelId=id; S.elements=lab.elements; S.selectedId=null;
+  renderUI(); redraw();
+  log('info','切换到 '+lab.name);
+}
+function addLabel(){
+  if(S.printing) return;
+  const lab={id:S.nextLabelId++, name:'标签 '+(S.labels.length+1), elements:[]};
+  S.labels.push(lab);
+  S.activeLabelId=lab.id; S.elements=lab.elements; S.selectedId=null;
+  renderUI(); redraw();
+}
+function duplicateLabel(){
+  if(S.printing) return;
+  const cur=activeLabel();
+  const copy={id:S.nextLabelId++, name:cur.name+' 副本', elements:S.elements.map(e=>({...e, id:S.nextId++}))};
+  S.labels.push(copy);
+  S.activeLabelId=copy.id; S.elements=copy.elements; S.selectedId=null;
+  renderUI(); redraw();
+  log('info','已复制标签：'+copy.name);
+}
+function deleteLabel(id){
+  if(S.printing) return;
+  if(S.labels.length<=1){ toast('至少保留一个标签'); return; }
+  if(id===undefined || id===null) id=S.activeLabelId;
+  const idx=S.labels.findIndex(l=>l.id===id); if(idx<0) return;
+  S.labels.splice(idx,1);
+  if(S.activeLabelId===id){
+    const next=S.labels[Math.min(idx,S.labels.length-1)];
+    S.activeLabelId=next.id; S.elements=next.elements; S.selectedId=null;
+  }
+  renderUI(); redraw();
 }
 function addElement(type){
   let el;
@@ -796,7 +899,9 @@ function addElement(type){
   else if(type==='barcode') el={id:S.nextId++,type,value:'6901234567892',x:2,y:18,w:36,h:10,showText:true};
   else if(type==='qr') el={id:S.nextId++,type,value:'https://www.niimbot.com',x:28,y:2,size:12};
   else el={id:S.nextId++,type:'image',x:2,y:2,w:20,h:20,img:null,name:'',fit:'contain'};
-  S.elements.push(el); renderElements(); redraw();
+  el.x=Math.min(el.x, Math.max(0, S.labelW-3)); el.y=Math.min(el.y, Math.max(0, S.labelH-3));
+  S.elements.push(el); S.selectedId=el.id;
+  renderUI(); redraw();
 }
 function getPx(){
   const ppm=S.dpi/25.4;
@@ -819,6 +924,54 @@ function drawImageFit(ctx, img, dx, dy, dw, dh, fit){
   }else{
     ctx.drawImage(img, dx, dy, dw, dh);
   }
+}
+function bboxPx(el, ppm, cols, rows){
+  if(!el) return null;
+  const ctx=$('preview').getContext('2d');
+  if(el.type==='text'){
+    ctx.save();
+    ctx.font=(el.bold?'700 ':'')+Math.max(1,el.fontPx)+'px '+(el.fontFamily||DEFAULT_FONT);
+    const lines=String(el.text==null?'':el.text).split('\n');
+    let maxW=0;
+    for(const line of lines) maxW=Math.max(maxW, ctx.measureText(line).width);
+    ctx.restore();
+    const boxW=(el.boxW||0)*ppm;
+    const w=boxW>0?boxW:maxW;
+    const h=Math.max(el.fontPx, lines.length*el.fontPx*(el.lineGap||1.2));
+    return {x:el.x*ppm, y:el.y*ppm, w, h};
+  }
+  if(el.type==='image') return el.wholeLabel ? {x:0,y:0,w:cols,h:rows} : {x:el.x*ppm,y:el.y*ppm,w:el.w*ppm,h:el.h*ppm};
+  if(el.type==='barcode') return {x:el.x*ppm,y:el.y*ppm,w:el.w*ppm,h:el.h*ppm};
+  if(el.type==='qr') return {x:el.x*ppm,y:el.y*ppm,w:el.size*ppm,h:el.size*ppm};
+  return null;
+}
+function drawOverlay(){
+  const c=$('preview'), ov=$('designOverlay'); if(!ov||!c) return;
+  if(ov.width!==c.width || ov.height!==c.height){ ov.width=c.width; ov.height=c.height; }
+  const ctx=ov.getContext('2d'); ctx.clearRect(0,0,ov.width,ov.height);
+  const el=getSelectedEl(); if(!el) return;
+  const {ppm,cols,rows}=getPx();
+  const b=bboxPx(el,ppm,cols,rows); if(!b) return;
+  const x=Math.max(0,b.x), y=Math.max(0,b.y);
+  const w=Math.max(1,Math.min(b.x+b.w,cols)-x), h=Math.max(1,Math.min(b.y+b.h,rows)-y);
+  ctx.save();
+  ctx.lineWidth=Math.max(1.5, Math.min(3, cols/220));
+  ctx.strokeStyle='#2563eb';
+  ctx.setLineDash([Math.max(4,cols/60), Math.max(3,cols/80)]);
+  ctx.strokeRect(x+0.5,y+0.5,Math.max(1,w-1),Math.max(1,h-1));
+  ctx.restore();
+}
+function layoutCanvasDisplay(){
+  const c=$('preview'), ws=$('designWorkspace'), wrap=$('canvasWrap'); if(!c||!ws||!wrap) return;
+  const cols=c.width, rows=c.height;
+  const availW=Math.max(180, ws.clientWidth-40);
+  const maxH=Math.min(640, Math.max(300, window.innerHeight-250));
+  const s=Math.max(0.2, Math.min(availW/cols, maxH/rows, 4));
+  const w=Math.max(30, Math.round(cols*s)), h=Math.max(30, Math.round(rows*s));
+  c.style.width=w+'px'; c.style.height=h+'px';
+  wrap.style.width=w+'px'; wrap.style.height=h+'px';
+  const ov=$('designOverlay');
+  if(ov && (ov.width!==cols || ov.height!==rows)){ ov.width=cols; ov.height=rows; }
 }
 function redraw(){
   readUI();
@@ -861,6 +1014,8 @@ function redraw(){
   // 标签边界（仅预览用：画在下一帧? 不改变位图数据，故不绘制）
   $('geomInfo').textContent = `${cols} × ${rows} px @ ${S.dpi} dpi · 打印头 ${S.headPx}px`;
   $('stHead').textContent = S.headPx+' px';
+  layoutCanvasDisplay();
+  drawOverlay();
 }
 function drawBarcode(ctx, el, ppm){
   const value=String(el.value||'').trim(); if(!value) return;
@@ -1036,6 +1191,7 @@ async function sendPrintJob(job){
 function setPrintButtons(disabled){
   $('btnPrint').disabled=disabled;
   $('btnBatchPrint').disabled=disabled;
+  $('btnPrintAll').disabled=disabled;
 }
 async function doPrint(){
   if(!S.connected){ toast('请先连接打印机'); return; }
@@ -1061,6 +1217,47 @@ async function doPrint(){
     S.printing=false; $('btnCancel').disabled=true;
     if(S.connected){ setPrintButtons(false); setConnUI(true,'已连接 · v'+S.version); }
     pushDiag('print_end');
+  }
+}
+async function doPrintAll(){
+  if(!S.connected){ toast('请先连接打印机'); return; }
+  if(S.printing) return;
+  readUI(); redraw();
+  const labels=S.labels.slice();
+  if(!labels.length){ toast('没有标签'); return; }
+  S.printing=true; S.cancelRequested=false; setProgress(0); setPrintState('打印全部标签准备中…');
+  setConnUI(true,'已连接 · v'+S.version); setPrintButtons(true); $('btnCancel').disabled=false;
+  const origLabelId=S.activeLabelId, origSelected=S.selectedId;
+  const t0=performance.now();
+  try{
+    log('info','打印全部标签开始：'+labels.length+' 个标签');
+    for(let i=0;i<labels.length;i++){
+      if(S.cancelRequested) throw new Error('用户取消');
+      const lab=labels[i];
+      S.activeLabelId=lab.id; S.elements=lab.elements; S.selectedId=null;
+      renderUI(); redraw();
+      const prefix='[标签 '+(i+1)+'/'+labels.length+' '+lab.name+']';
+      setPrintState(prefix+' 开始打印…');
+      const res=await sendPrintJob({prefix:prefix});
+      if(!res.done) log('info',prefix+' PrintEnd 未确认完成');
+      setProgress(Math.round((i+1)/labels.length*100));
+      setPrintState(prefix+' 完成');
+    }
+    const sec=((performance.now()-t0)/1000).toFixed(1);
+    setPrintState('全部标签打印完成 ✓ '+labels.length+' 个，'+sec+'s');
+    toast('全部标签打印完成（'+labels.length+' 个，'+sec+'s）');
+    log('info','打印全部标签结束：'+labels.length+' 个，用时 '+sec+'s');
+  }catch(e){
+    log('err','打印全部标签中断：'+(e.message||e));
+    pushDiag('printall_error');
+    toast('打印全部标签中断：'+(e.message||e), 4000);
+    setPrintState('打印全部标签中断：'+(e.message||e));
+  }finally{
+    S.activeLabelId=origLabelId; S.elements=activeLabel().elements; S.selectedId=origSelected||null;
+    renderUI(); redraw();
+    S.printing=false; $('btnCancel').disabled=true;
+    if(S.connected){ setPrintButtons(false); setConnUI(true,'已连接 · v'+S.version); }
+    pushDiag('printall_end');
   }
 }
 function parseBatch(){
@@ -1167,7 +1364,7 @@ async function handleFontFile(file){
     const label=file.name.replace(/\.[^.]+$/,'');
     S.customFonts.push({name,label});
     $('fontState').textContent='已加载自定义字体：'+file.name+'（在文本的「字体」下拉框中选择）';
-    renderElements(); redraw();
+    renderUI(); redraw();
     log('info','自定义字体已加载：'+file.name+' → '+name);
     toast('字体已加载：'+label);
   }catch(e){
@@ -1180,14 +1377,22 @@ function loadWholeLabelImage(file){
   const img=new Image();
   img.onload=()=>{
     readUI();
-    S.elements=[{id:S.nextId++, type:'image', x:0, y:0, w:S.labelW, h:S.labelH, img:img, name:file.name, fit:'contain', wholeLabel:true}];
-    renderElements(); redraw();
+    const newEl={id:S.nextId++, type:'image', x:0, y:0, w:S.labelW, h:S.labelH, img:img, name:file.name, fit:'contain', wholeLabel:true};
+    setActiveElements([newEl]); S.selectedId=newEl.id;
+    renderUI(); redraw();
     log('info','整图标签已载入：'+file.name+'（'+img.naturalWidth+'×'+img.naturalHeight+'）→ 画布 '+getPx().cols+'×'+getPx().rows+'px');
     toast('整图标签已载入：'+file.name);
   };
   img.onerror=()=>toast('图片加载失败');
   img.src=URL.createObjectURL(file);
 }
+function eventToMm(e){
+  const c=$('preview'); const r=c.getBoundingClientRect(); const {ppm,cols,rows}=getPx();
+  const px=Math.min(cols, Math.max(0, (e.clientX-r.left)/Math.max(1,r.width)*cols));
+  const py=Math.min(rows, Math.max(0, (e.clientY-r.top)/Math.max(1,r.height)*rows));
+  return {x:px/ppm, y:py/ppm, px, py};
+}
+let dragState=null;
 function bindUI(){
   ['labelW','labelH','dpi','headPx','threshold','density','copies','labelType','countsMode','printStartVariant','protoOverride','pageStartMode','speedByte','chunkSize','chunkGap','rowGap'].forEach(id=>{
     $(id).addEventListener('input', ()=>{ readUI(); redraw(); });
@@ -1198,6 +1403,7 @@ function bindUI(){
   $('btnDisconnect').addEventListener('click', ()=>{ try{ if(S.device && S.device.gatt.connected) S.device.gatt.disconnect(); else onDisconnected(); }catch(e){} });
   $('btnCaps').addEventListener('click', ()=>readCapabilities());
   $('btnPrint').addEventListener('click', doPrint);
+  $('btnPrintAll').addEventListener('click', doPrintAll);
   $('btnBatchPrint').addEventListener('click', doBatchPrint);
   $('btnCancel').addEventListener('click', doCancel);
   $('btnLabelImage').addEventListener('click', ()=>$('labelImageFile').click());
@@ -1207,8 +1413,25 @@ function bindUI(){
   $('btnClearLog').addEventListener('click', ()=>{ $('log').innerHTML=''; LOG_LINES.length=0; try{localStorage.removeItem(LOG_KEY);}catch(e){} });
   $('btnExportLog').addEventListener('click', exportDiag);
   document.querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click', ()=>addElement(b.dataset.add)));
-  const box=$('elements');
-  box.addEventListener('input', e=>{
+
+  // --- label tabs ---
+  $('labelTabs').addEventListener('click', e=>{
+    const del=e.target.closest('[data-del-label]');
+    if(del){ deleteLabel(parseInt(del.dataset.delLabel,10)); return; }
+    if(e.target.closest('#btnAddLabel')){ addLabel(); return; }
+    if(e.target.closest('#btnDupLabel')){ duplicateLabel(); return; }
+    if(e.target.closest('#btnDelLabel')){ deleteLabel(); return; }
+    const tab=e.target.closest('.label-tab'); if(tab){ switchLabel(parseInt(tab.dataset.labelId,10)); }
+  });
+
+  // --- properties panel ---
+  const props=$('props');
+  props.addEventListener('input', e=>{
+    if(e.target.id==='labelNameInput'){
+      const lab=activeLabel(); if(lab) lab.name=e.target.value||'标签';
+      renderLabelTabs();
+      return;
+    }
     const card=e.target.closest('.el'); if(!card) return;
     const el=S.elements.find(x=>String(x.id)===card.dataset.id); if(!el) return;
     const f=e.target.dataset.field; if(!f||f==='imgfile') return;
@@ -1217,7 +1440,8 @@ function bindUI(){
     else el[f]=e.target.value;
     redraw();
   });
-  box.addEventListener('change', e=>{
+  props.addEventListener('change', e=>{
+    if(e.target.id==='labelNameInput') return;
     if(e.target.dataset.field!=='imgfile') return;
     const card=e.target.closest('.el'); if(!card) return;
     const el=S.elements.find(x=>String(x.id)===card.dataset.id); if(!el) return;
@@ -1227,22 +1451,66 @@ function bindUI(){
     img.onerror=()=>toast('图片加载失败');
     img.src=URL.createObjectURL(file);
   });
-  box.addEventListener('click', e=>{
+  props.addEventListener('click', e=>{
+    const layer=e.target.closest('.layer');
+    if(layer){ S.selectedId=parseInt(layer.dataset.layer,10); renderProps(); drawOverlay(); return; }
     if(e.target.dataset.action!=='del') return;
     const card=e.target.closest('.el'); if(!card) return;
-    S.elements=S.elements.filter(x=>String(x.id)!==card.dataset.id);
-    renderElements(); redraw();
+    const id=card.dataset.id;
+    setActiveElements(S.elements.filter(x=>String(x.id)!==id));
+    if(String(S.selectedId)===id) S.selectedId=null;
+    renderUI(); redraw();
   });
+
+  // --- canvas: select & drag ---
+  const cv=$('preview');
+  cv.addEventListener('pointerdown', e=>{
+    if(!S.elements) return;
+    const m=eventToMm(e); const {ppm,cols,rows}=getPx();
+    let hit=null;
+    for(let i=S.elements.length-1;i>=0;i--){
+      const el=S.elements[i]; const b=bboxPx(el,ppm,cols,rows); if(!b) continue;
+      const pad=2;
+      if(m.px>=b.x-pad && m.px<=b.x+b.w+pad && m.py>=b.y-pad && m.py<=b.y+b.h+pad){ hit=el; break; }
+    }
+    if(hit){
+      S.selectedId=hit.id; renderProps(); drawOverlay();
+      if(hit.wholeLabel){ dragState=null; return; }
+      dragState={id:hit.id, startClientX:e.clientX, startClientY:e.clientY, origX:Number(hit.x)||0, origY:Number(hit.y)||0, moved:false};
+      try{ cv.setPointerCapture(e.pointerId); }catch(err){}
+    }else{
+      S.selectedId=null; renderProps(); drawOverlay();
+    }
+  });
+  cv.addEventListener('pointermove', e=>{
+    if(!dragState) return;
+    const el=S.elements.find(x=>x.id===dragState.id); if(!el) return;
+    const r=cv.getBoundingClientRect(); const {ppm,cols,rows}=getPx();
+    const wmm=cols/ppm, hmm=rows/ppm;
+    const dx=(e.clientX-dragState.startClientX)/r.width*wmm;
+    const dy=(e.clientY-dragState.startClientY)/r.height*hmm;
+    el.x=Math.round((dragState.origX+dx)*10)/10;
+    el.y=Math.round((dragState.origY+dy)*10)/10;
+    dragState.moved=true;
+    redraw();
+    const ix=props.querySelector('[data-field="x"]'); if(ix) ix.value=el.x;
+    const iy=props.querySelector('[data-field="y"]'); if(iy) iy.value=el.y;
+  });
+  const endDrag=e=>{ if(!dragState) return; const moved=dragState.moved; dragState=null; try{ cv.releasePointerCapture(e.pointerId); }catch(err){} if(moved) log('info','已移动元素'); };
+  cv.addEventListener('pointerup', endDrag);
+  cv.addEventListener('pointercancel', endDrag);
+
+  window.addEventListener('resize', ()=>{ layoutCanvasDisplay(); drawOverlay(); });
   window.addEventListener('keydown', e=>{ if(e.key==='Escape' && S.printing) doCancel(); });
 }
 bindUI();
-renderElements();
+renderUI();
 redraw();
 restoreLog();
 log('info','页面就绪（V4/V5 流程已支持）。请用 Chrome/Edge 打开，点击“连接打印机”。');
 
 /* 调试/测试导出（便于控制台手工发帧） */
-window.NB = { S, TX, RX, frame, connectFrame, simpleFrame, makeRequest, sendControl, sendBulk, redraw, doPrint, doBatchPrint, sendPrintJob, parseBatch, applyVars, applyRecord, handleFontFile, loadWholeLabelImage, drawImageFit, FrameParser, zlibCrc32, rowsToFrames, variantSelected, effVer, exportDiag, pushDiag, buildDiag, autoFitLabel, LOG_LINES };
+window.NB = { S, TX, RX, frame, connectFrame, simpleFrame, makeRequest, sendControl, sendBulk, redraw, doPrint, doPrintAll, doBatchPrint, sendPrintJob, parseBatch, applyVars, applyRecord, handleFontFile, loadWholeLabelImage, drawImageFit, FrameParser, zlibCrc32, rowsToFrames, variantSelected, effVer, exportDiag, pushDiag, buildDiag, autoFitLabel, LOG_LINES, renderUI, renderProps, renderLabelTabs, switchLabel, addLabel, duplicateLabel, deleteLabel, addElement, bboxPx, drawOverlay, eventToMm };
 </script>
 </body>
 </html>

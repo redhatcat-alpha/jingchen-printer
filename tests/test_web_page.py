@@ -87,9 +87,9 @@ class TestWebPage(unittest.TestCase):
 
     def test_add_element_and_autofit(self):
         page, errors = self._page()
-        before = page.locator("#elements .el").count()
+        before = page.evaluate("window.NB.S.elements.length")
         page.click('[data-add="text"]')
-        self.assertEqual(page.locator("#elements .el").count(), before + 1)
+        self.assertEqual(page.evaluate("window.NB.S.elements.length"), before + 1)
         res = page.evaluate(
             """() => {
                 const N = window.NB;
@@ -111,8 +111,9 @@ class TestWebPage(unittest.TestCase):
 
     def test_fonts_and_batch_helpers(self):
         page, errors = self._page()
-        self.assertGreaterEqual(page.locator('#elements select[data-field="fontFamily"]').count(), 1)
-        page.locator('#elements select[data-field="fontFamily"]').first.select_option(label="宋体")
+        page.evaluate("() => { const N = window.NB; N.S.selectedId = N.S.elements[0].id; N.renderProps(); }")
+        self.assertGreaterEqual(page.locator('#props select[data-field="fontFamily"]').count(), 1)
+        page.locator('#props select[data-field="fontFamily"]').first.select_option(label="宋体")
         self.assertIn("SimSun", page.evaluate("window.NB.S.elements[0].fontFamily"))
         page.fill("#batchData", "商品A,6901234567892,12.50\n商品B,6901234567893,18.00")
         res = page.evaluate(
@@ -124,6 +125,22 @@ class TestWebPage(unittest.TestCase):
         self.assertEqual(res["n"], 2)
         self.assertEqual(res["v"], "2|商品B|6901234567893")
         self.assertTrue(page.locator("#btnBatchPrint").is_disabled())  # not connected yet
+        self.assertEqual(errors, [])
+        page.close()
+
+    def test_multi_label_designer(self):
+        page, errors = self._page()
+        page.click("#btnAddLabel")
+        self.assertEqual(page.evaluate("window.NB.S.labels.length"), 2)
+        self.assertEqual(page.evaluate("window.NB.S.elements.length"), 0)
+        page.click('[data-add="text"]')
+        self.assertEqual(page.evaluate("window.NB.S.elements.length"), 1)
+        page.locator("#labelTabs .label-tab").first.click()
+        self.assertEqual(page.evaluate("window.NB.S.elements.length"), 4)
+        page.click("#btnDupLabel")
+        self.assertEqual(page.evaluate("window.NB.S.labels.length"), 3)
+        page.click("#btnDelLabel")
+        self.assertEqual(page.evaluate("window.NB.S.labels.length"), 2)
         self.assertEqual(errors, [])
         page.close()
 
