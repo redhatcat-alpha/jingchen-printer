@@ -26,8 +26,11 @@ python server.py          # 绑定 127.0.0.1:8000；额外支持 POST /diag 保�
    - 随后发 `AF` 读能力（DPI、打印头像素、浓度范围等），发 `40 08` 读型号 ID。
 3. **设标签**：宽/高（mm）、DPI（自动或手动）、打印头 px（自动或手动）、浓度、份数、标签类型（1=间隙纸，最常用）、阈值。
    - 标称 40×30mm @203dpi = 320×240 px；标签像素宽会被限制在打印头 px 内。
-4. **定义内容**：可加 文本 / 一维码（CODE128）/ 二维码 / 图片；每个元素用 mm 坐标定位，实时预览。
-5. 点「🖨 打印标签」：`SetDensity → SetLabelType → PrintStart → PageStart → SetPageSize → 位图行 → PageEnd → PrintEnd 轮询`。
+4. **定义内容**：可加 文本 / 一维码（CODE128）/ 二维码 / 图片 / 整图标签；每个元素用 mm 坐标定位，实时预览。
+   - 「＋ 整图标签」：上传一张图片直接作为整张标签（自动铺满画布；可在图片元素里切换「完整显示 / 裁剪填满 / 拉伸填满」）。
+   - 「＋ 上传字体」：支持 `.ttf/.otf/.woff/.woff2` 自定义字体（FontFace 本地加载）；每个文本元素有「字体」下拉框（默认/微软雅黑/黑体/宋体/楷体/仿宋/等线/Arial/Times New Roman/Courier New + 自定义字体）。
+5. **批量打印**（第 4 节卡片）：一行一条记录，列用逗号或 Tab 分隔；在文本 / 二维码 / 一维码内容里写 `{{1}}`、`{{2}}`… 引用列，`{{item}}` = 整行，`{{index}}` = 行号。设置每条记录份数后点「批量打印」，页面逐条渲染并打印（中途可取消）。
+6. 点「🖨 打印标签」：`SetDensity → SetLabelType → PrintStart → PageStart → SetPageSize → 位图行 → PageEnd → PrintEnd 轮询`。
    日志区会显示每一条 TX/RX 的十六进制；中途可按「取消打印」或 `Esc`。
 
 ## 页面实现的协议范围
@@ -40,7 +43,7 @@ python server.py          # 绑定 127.0.0.1:8000；额外支持 POST /diag 保�
   - **V5**（协商版本 ≥5 或手动覆盖为 5）：`PrintStart(0x01)` **9B** → 心跳 → 跳过 `PageStart` → `SetPageSize(0x13)` **9B**(rows,cols,copies,some_size=0,is_divide=0) → 位图行 → `PageEnd(0xE3)` → 等 1s → `PrintEnd` 轮询；
   - 老协议 v0 自动用 1B PrintStart、v1 用 2B PrintStart、4B PageSize(+`PrintQuantity`)；
   - 位图行 `0x84` 空行 / `0x85` 完整行（split/total 计数模式）；`CancelPrint(0xDA)`。
-- 内容：文本（字号 px、粗体、对齐、框宽、行距、多行）、CODE128（JsBarcode 3.11.6）、QR（qrcode-generator 1.4.4，纠错 M）、图片（缩放）。
+- 内容：文本（字体可选/可上传自定义字体、字号 px、粗体、对齐、框宽、行距、多行）、CODE128（JsBarcode 3.11.6）、QR（qrcode-generator 1.4.4，纠错 M）、图片（完整/裁剪/拉伸、整图标签）、批量记录变量替换（`{{1}}`…/`{{item}}`/`{{index}}`）。
 - 日志：所有上下行帧十六进制，便于对照 `../docs/protocol.md`。
 
 ## 真机验证记录（2026-12-30，D11_Pro）

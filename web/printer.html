@@ -202,10 +202,30 @@
         <button class="ghost small" data-add="barcode">＋ 一维码</button>
         <button class="ghost small" data-add="qr">＋ 二维码</button>
         <button class="ghost small" data-add="image">＋ 图片</button>
+        <button class="ghost small" id="btnLabelImage" title="上传一张图片直接作为整张标签内容">＋ 整图标签</button>
+        <button class="ghost small" id="btnFontUpload" title="上传 .ttf/.otf/.woff/.woff2 自定义字体">＋ 上传字体</button>
+        <input type="file" id="labelImageFile" accept="image/*" style="display:none">
+        <input type="file" id="fontFile" accept=".ttf,.otf,.woff,.woff2" style="display:none">
       </div>
-      <div class="note" style="margin-top:8px">
+      <div class="note" id="fontState" style="margin-top:6px">字体：每个文本元素可在卡片里选择字体；上传的自定义字体会出现在所有文本的字体下拉框中。</div>
+      <div class="note" style="margin-top:6px">
         画布会按 DPI 栅格化成 1-bit 点阵，经 <code>0x85/0x84/0x83</code> 行指令发送给打印机。
-        字体会用本机中文字体渲染；条码用 CODE128（JsBarcode），二维码用 QR Code Model 2（qrcode-generator）。
+        条码用 CODE128（JsBarcode），二维码用 QR Code Model 2（qrcode-generator）；「整图标签」把图片作为一张完整标签（按比例适应，可在图片元素里切换 拉伸 / 完整 / 裁剪填满）。
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>4. 批量打印 <span class="hint">一行一条记录；{{1}} {{2}} … 引用列</span></h2>
+      <label>批量数据（逗号或 Tab 分隔，一行一条记录）
+        <textarea id="batchData" rows="4" placeholder="商品A,6901234567892,12.50&#10;商品B,6901234567893,18.00"></textarea>
+      </label>
+      <div class="grid2" style="margin-top:8px">
+        <label>每条记录份数<input type="number" id="batchCopies" value="1" min="1" max="99"></label>
+        <div class="note" style="align-self:end">文本 / 二维码 / 一维码内容里可用：<code>{{1}}</code> … 列，<code>{{item}}</code> 整行，<code>{{index}}</code> 行号。</div>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="primary" id="btnBatchPrint" disabled>批量打印</button>
+        <span class="note" id="batchState">按行依次渲染并打印；中途可按「取消打印」。</span>
       </div>
     </div>
   </div>
@@ -213,12 +233,12 @@
   <!-- ================= 右列：预览 + 日志 ================= -->
   <div class="col-right">
     <div class="card">
-      <h2>4. 预览 <span class="hint" id="geomInfo"></span></h2>
+      <h2>5. 预览 <span class="hint" id="geomInfo"></span></h2>
       <div class="canvas-box"><canvas id="preview" width="320" height="240"></canvas></div>
       <div class="note" style="margin-top:8px">灰色边框表示整张标签；超宽部分会被打印头裁剪。打印前会自动按当前设置重绘。</div>
     </div>
     <div class="card">
-      <h2>5. 通信日志 <span class="hint">TX=下发  RX=打印机通知</span>
+      <h2>6. 通信日志 <span class="hint">TX=下发  RX=打印机通知</span>
         <span style="flex:1"></span>
         <button class="ghost small" id="btnExportLog" title="把日志、机型、协议版本、参数导出为 JSON 文件">导出诊断</button>
         <button class="ghost small" id="btnClearLog">清空</button>
@@ -389,11 +409,30 @@ const S = {
   dpi:203, headPx:384, labelW:40, labelH:30, threshold:128,
   density:5, copies:1, labelType:1, countsMode:'auto', printStartVariant:'auto', protoOverride:'auto', pageStartMode:'auto',
   speedByte:0, chunkSize:20, chunkGap:3, rowGap:2,
-  elements:[], nextId:1
+  customFonts:[], elements:[], nextId:1
 };
+const BASE_FONTS = [
+  ['默认（系统无衬线）','"Microsoft YaHei","PingFang SC","Noto Sans CJK SC",sans-serif'],
+  ['微软雅黑','"Microsoft YaHei",sans-serif'],
+  ['黑体','SimHei,"Microsoft YaHei",sans-serif'],
+  ['宋体','SimSun,"Songti SC",serif'],
+  ['楷体','KaiTi,"Kaiti SC",STKaiti,serif'],
+  ['仿宋','FangSong,STFangsong,serif'],
+  ['等线','DengXian,"Microsoft YaHei",sans-serif'],
+  ['Arial','Arial,Helvetica,sans-serif'],
+  ['Times New Roman','"Times New Roman",Times,serif'],
+  ['Courier New','"Courier New",Courier,monospace']
+];
+const DEFAULT_FONT = BASE_FONTS[0][1];
+function fontOptionsHtml(selected){
+  const list = BASE_FONTS.slice();
+  for(const cf of (S.customFonts||[])) list.push([cf.label+'（自定义）','"'+cf.name+'"']);
+  const sel = selected || DEFAULT_FONT;
+  return list.map(([label,val])=>`<option value="${esc(val)}"${val===sel?' selected':''}>${esc(label)}</option>`).join('');
+}
 const DEFAULTS = () => ([
-  {id:S.nextId++, type:'text', text:'NIIMBOT 测试标签', x:2, y:1.5, fontPx:22, bold:true, align:'left', boxW:0, lineGap:1.2},
-  {id:S.nextId++, type:'text', text:'Web Bluetooth · 40×30mm', x:2, y:7.2, fontPx:14, bold:false, align:'left', boxW:0, lineGap:1.2},
+  {id:S.nextId++, type:'text', text:'NIIMBOT 测试标签', x:2, y:1.5, fontPx:22, bold:true, align:'left', boxW:0, lineGap:1.2, fontFamily:DEFAULT_FONT},
+  {id:S.nextId++, type:'text', text:'Web Bluetooth · 40×30mm', x:2, y:7.2, fontPx:14, bold:false, align:'left', boxW:0, lineGap:1.2, fontFamily:DEFAULT_FONT},
   {id:S.nextId++, type:'qr', value:'https://www.niimbot.com', x:30.5, y:1.5, size:9.5},
   {id:S.nextId++, type:'barcode', value:'6901234567892', x:2, y:15, w:36, h:13, showText:true}
 ]);
@@ -465,6 +504,7 @@ function setConnUI(on, label){
   $('btnDisconnect').disabled = !on;
   $('btnCaps').disabled = !on;
   $('btnPrint').disabled = !on || S.printing;
+  $('btnBatchPrint').disabled = !on || S.printing;
   $('btnCancel').disabled = !S.printing || !on;
 }
 function setPrintState(txt){ $('printState').textContent = txt; }
@@ -680,8 +720,8 @@ function isDefaultTemplate(){
 }
 function narrowTemplate(){
   return [
-    {id:S.nextId++, type:'text', text:'NIIMBOT', x:1, y:1, fontPx:22, bold:true, align:'left', boxW:0, lineGap:1.2},
-    {id:S.nextId++, type:'text', text:'D11 Pro · 窄标签', x:1, y:7, fontPx:11, bold:false, align:'left', boxW:0, lineGap:1.2},
+    {id:S.nextId++, type:'text', text:'NIIMBOT', x:1, y:1, fontPx:22, bold:true, align:'left', boxW:0, lineGap:1.2, fontFamily:DEFAULT_FONT},
+    {id:S.nextId++, type:'text', text:'D11 Pro · 窄标签', x:1, y:7, fontPx:11, bold:false, align:'left', boxW:0, lineGap:1.2, fontFamily:DEFAULT_FONT},
     {id:S.nextId++, type:'qr', value:'https://www.niimbot.com', x:2.4, y:10.5, size:7.2},
     {id:S.nextId++, type:'barcode', value:'1234', x:1, y:19.8, w:10, h:6.6, showText:true}
   ];
@@ -713,6 +753,7 @@ function elTemplate(el){
   if(el.type==='text'){
     return head +
       `<textarea data-field="text" rows="2">${esc(el.text)}</textarea>` +
+      `<label style="margin-top:6px">字体<select data-field="fontFamily">${fontOptionsHtml(el.fontFamily)}</select></label>` +
       `<div class="grid3" style="margin-top:6px">` + numField('X mm','x',el.x) + numField('Y mm','y',el.y) + numField('字号 px','fontPx',el.fontPx,1,6,200) + `</div>` +
       `<div class="grid3" style="margin-top:6px">` + numField('框宽 mm(0自动)','boxW',el.boxW) + numField('行距','lineGap',el.lineGap,0.05,0.8,3) + `<label>对齐<select data-field="align"><option value="left"${el.align==='left'?' selected':''}>左</option><option value="center"${el.align==='center'?' selected':''}>中</option><option value="right"${el.align==='right'?' selected':''}>右</option></select></label></div>` +
       `<label style="flex-direction:row;align-items:center;gap:6px;margin-top:6px"><input type="checkbox" data-field="bold" style="width:auto"${el.bold?' checked':''}> 粗体</label>`;
@@ -731,8 +772,13 @@ function elTemplate(el){
   if(el.type==='image'){
     return head +
       `<label>图片文件<input type="file" accept="image/*" data-field="imgfile"></label>` +
-      `<div class="note">${el.name?esc(el.name):'未选择图片'}</div>` +
-      `<div class="grid2" style="margin-top:6px">` + numField('X mm','x',el.x) + numField('Y mm','y',el.y) + numField('宽 mm','w',el.w) + numField('高 mm','h',el.h) + `</div>`;
+      `<div class="note">${el.wholeLabel?'整图标签（自动铺满画布）：':''}${el.name?esc(el.name):'未选择图片'}</div>` +
+      `<div class="grid2" style="margin-top:6px">` + numField('X mm','x',el.x) + numField('Y mm','y',el.y) + numField('宽 mm','w',el.w) + numField('高 mm','h',el.h) + `</div>` +
+      `<label style="margin-top:6px">填充方式<select data-field="fit">` +
+        `<option value="contain"${(el.fit||'contain')==='contain'?' selected':''}>完整显示（按比例留白）</option>` +
+        `<option value="cover"${el.fit==='cover'?' selected':''}>裁剪填满（按比例裁剪）</option>` +
+        `<option value="stretch"${el.fit==='stretch'?' selected':''}>拉伸填满（不保持比例）</option>` +
+      `</select></label>`;
   }
   return head;
 }
@@ -746,10 +792,10 @@ function renderElements(){
 }
 function addElement(type){
   let el;
-  if(type==='text') el={id:S.nextId++,type,text:'新文本',x:2,y:2,fontPx:20,bold:false,align:'left',boxW:0,lineGap:1.2};
+  if(type==='text') el={id:S.nextId++,type,text:'新文本',x:2,y:2,fontPx:20,bold:false,align:'left',boxW:0,lineGap:1.2,fontFamily:DEFAULT_FONT};
   else if(type==='barcode') el={id:S.nextId++,type,value:'6901234567892',x:2,y:18,w:36,h:10,showText:true};
   else if(type==='qr') el={id:S.nextId++,type,value:'https://www.niimbot.com',x:28,y:2,size:12};
-  else el={id:S.nextId++,type:'image',x:2,y:2,w:20,h:20,img:null,name:''};
+  else el={id:S.nextId++,type:'image',x:2,y:2,w:20,h:20,img:null,name:'',fit:'contain'};
   S.elements.push(el); renderElements(); redraw();
 }
 function getPx(){
@@ -757,6 +803,22 @@ function getPx(){
   const cols=Math.max(8, Math.min(Math.round(S.labelW*ppm), S.headPx));
   const rows=Math.max(8, Math.round(S.labelH*ppm));
   return {ppm, cols, rows};
+}
+function drawImageFit(ctx, img, dx, dy, dw, dh, fit){
+  if(!img) return;
+  if(!fit || fit==='stretch'){ ctx.drawImage(img, dx, dy, dw, dh); return; }
+  const iw=img.naturalWidth||img.width, ih=img.naturalHeight||img.height;
+  if(!iw || !ih){ return; }
+  if(fit==='contain'){
+    const s=Math.min(dw/iw, dh/ih), w=iw*s, h=ih*s;
+    ctx.drawImage(img, dx+(dw-w)/2, dy+(dh-h)/2, w, h);
+  }else if(fit==='cover'){
+    const s=Math.max(dw/iw, dh/ih), sw=dw/s, sh=dh/s;
+    const sx=(iw-sw)/2, sy=(ih-sh)/2;
+    ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh);
+  }else{
+    ctx.drawImage(img, dx, dy, dw, dh);
+  }
 }
 function redraw(){
   readUI();
@@ -769,7 +831,7 @@ function redraw(){
       if(el.type==='text'){
         ctx.save();
         ctx.fillStyle='#000'; ctx.textBaseline='top';
-        ctx.font=(el.bold?'700 ':'')+Math.max(1,el.fontPx)+'px "Microsoft YaHei","PingFang SC","Noto Sans CJK SC","Noto Sans SC",sans-serif';
+        ctx.font=(el.bold?'700 ':'')+Math.max(1,el.fontPx)+'px '+(el.fontFamily||DEFAULT_FONT);
         const lines=String(el.text==null?'':el.text).split('\n');
         const lh=el.fontPx*(el.lineGap||1.2);
         const boxWpx=(el.boxW||0)*ppm;
@@ -784,7 +846,11 @@ function redraw(){
         });
         ctx.restore();
       } else if(el.type==='image' && el.img){
-        ctx.drawImage(el.img, el.x*ppm, el.y*ppm, el.w*ppm, el.h*ppm);
+        const ix = el.wholeLabel ? 0 : el.x*ppm;
+        const iy = el.wholeLabel ? 0 : el.y*ppm;
+        const iw = el.wholeLabel ? cols : el.w*ppm;
+        const ih = el.wholeLabel ? rows : el.h*ppm;
+        drawImageFit(ctx, el.img, ix, iy, iw, ih, el.fit||'contain');
       } else if(el.type==='barcode'){
         drawBarcode(ctx, el, ppm);
       } else if(el.type==='qr'){
@@ -904,81 +970,88 @@ function printStartFrame(variant){
   if(variant===9) return frame(TX.PrintStart, bytes(u16(pages),[0,0,0,0],[0],[S.speedByte&1],[0]));
   throw new Error('bad PrintStart variant');
 }
+async function sendPrintJob(job){
+  job = job || {};
+  const prefix = job.prefix || '';
+  const {cols,rows} = getPx();
+  // 1) 参数
+  try{ await makeRequest(frame(TX.SetDensity,[S.density&255]), [RX.In_SetDensity], 2500); log('info', prefix+'浓度 → '+S.density); }
+  catch(e){ log('info', prefix+'SetDensity 无响应，继续：'+e.message); }
+  try{ await makeRequest(frame(TX.SetLabelType,[S.labelType&255]), [RX.In_SetLabelType], 2500); log('info', prefix+'标签类型 → '+S.labelType); }
+  catch(e){ log('info', prefix+'SetLabelType 无响应，继续：'+e.message); }
+  // 2) PrintStart
+  const variant=variantSelected();
+  const ver=effVer();
+  log('info', prefix+'协议版本 v'+ver+'（协商 '+S.version+'，覆盖 '+S.protoOverride+'），使用 PrintStart '+variant+' 字节变体');
+  await makeRequest(printStartFrame(variant), [RX.In_PrintStart], 3500);
+  if(variant===9){ try{ await sendControl(frame(TX.Heartbeat,[4])); await sleep(60); }catch(e){} }
+  // 3) PageStart
+  const psMode=S.pageStartMode==='auto' ? (variant===9?'off':'on') : S.pageStartMode;
+  if(psMode==='on'){
+    try{ await makeRequest(simpleFrame(TX.PageStart), [RX.In_PageStart], 2500); }
+    catch(e){ log('info', prefix+'PageStart 无响应，继续：'+e.message); }
+  }
+  // 4) PageSize
+  if(variant===9){
+    await makeRequest(frame(TX.SetPageSize, bytes(u16(rows),u16(cols),u16(S.copies||1),u16(0),[0])), [RX.In_SetPageSize], 3000);
+  }else if(ver>=3){
+    await makeRequest(frame(TX.SetPageSize, bytes(u16(rows),u16(cols),u16(S.copies||1))), [RX.In_SetPageSize], 3000);
+  }else{
+    await makeRequest(frame(TX.SetPageSize, bytes(u16(rows),u16(cols))), [RX.In_SetPageSize], 3000);
+    if((S.copies||1)>1) await makeRequest(frame(TX.PrintQuantity, u16(S.copies)), [RX.In_PrintQuantity], 2500);
+  }
+  log('info', prefix+'纸张 '+cols+'×'+rows+'px，份数 '+(S.copies||1)+'，开始发送位图…');
+  // 5) 位图行
+  const ctx=$('preview').getContext('2d');
+  const {frames}=rowsToFrames(ctx, cols, rows);
+  const total=frames.length;
+  for(let i=0;i<frames.length;i++){
+    if(S.cancelRequested) throw new Error('用户取消');
+    await sendBulk(frames[i]);
+    if(S.rowGap>0) await sleep(S.rowGap);
+    if((i&7)===0){
+      setProgress(Math.round((i+1)/total*62));
+      setPrintState(prefix+'发送位图 '+(i+1)+'/'+total+' 帧');
+      if((i&63)===0) await sleep(0);
+    }
+  }
+  setProgress(66); setPrintState(prefix+'位图发送完成，PageEnd…');
+  // 6) PageEnd
+  try{ await makeRequest(simpleFrame(TX.PageEnd), [RX.In_PageEnd], 8000); }
+  catch(e){ log('info', prefix+'PageEnd 无响应，继续：'+e.message); }
+  if(variant===9) await sleep(1000);
+  // 7) PrintEnd 轮询
+  let done=false, tries=0;
+  for(; tries<40; tries++){
+    if(S.cancelRequested) throw new Error('用户取消');
+    let r=null;
+    try{ r=await makeRequest(simpleFrame(TX.PrintEnd), [RX.In_PrintEnd], 1500); }catch(e){ /* 重试 */ }
+    if(r && r.payload[0]===1){ done=true; break; }
+    setPrintState(prefix+'等待打印完成… ('+(tries+1)+')'); setProgress(66+Math.min(32,tries));
+    await sleep(250);
+  }
+  setProgress(done?100:98);
+  return {frames: frames.length, done};
+}
+function setPrintButtons(disabled){
+  $('btnPrint').disabled=disabled;
+  $('btnBatchPrint').disabled=disabled;
+}
 async function doPrint(){
   if(!S.connected){ toast('请先连接打印机'); return; }
   if(S.printing) return;
   readUI(); redraw();
-  const {ppm,cols,rows}=getPx();
+  const {ppm}=getPx();
   if(S.labelW*ppm > S.headPx+0.5) log('info','提示：标签宽 '+S.labelW+'mm 超过打印头可打印宽度，已裁剪到 '+S.headPx+'px');
   S.printing=true; S.cancelRequested=false; setPrintState('准备中…'); setProgress(0);
-  setConnUI(true, '已连接 · v'+S.version); $('btnPrint').disabled=true; $('btnCancel').disabled=false;
+  setConnUI(true, '已连接 · v'+S.version); setPrintButtons(true); $('btnCancel').disabled=false;
   const t0=performance.now();
   try{
-    // 1) 参数
-    try{ await makeRequest(frame(TX.SetDensity,[S.density&255]), [RX.In_SetDensity], 2500); log('info','浓度 → '+S.density); }
-    catch(e){ log('info','SetDensity 无响应，继续：'+e.message); }
-    try{ await makeRequest(frame(TX.SetLabelType,[S.labelType&255]), [RX.In_SetLabelType], 2500); log('info','标签类型 → '+S.labelType); }
-    catch(e){ log('info','SetLabelType 无响应，继续：'+e.message); }
-    // 2) PrintStart
-    const variant=variantSelected();
-    const ver=effVer();
-    log('info','协议版本 v'+ver+'（协商 '+S.version+'，覆盖 '+S.protoOverride+'），使用 PrintStart '+variant+' 字节变体');
-    await makeRequest(printStartFrame(variant), [RX.In_PrintStart], 3500);
-    // V5 流程：PrintStart(9B) 后发一次心跳，再 SetPageSize(9B)
-    if(variant===9){ try{ await sendControl(frame(TX.Heartbeat,[4])); await sleep(60); }catch(e){} }
-    // 3) PageStart
-    const psMode=S.pageStartMode==='auto' ? (variant===9?'off':'on') : S.pageStartMode;
-    if(psMode==='on'){
-      try{ await makeRequest(simpleFrame(TX.PageStart), [RX.In_PageStart], 2500); }
-      catch(e){ log('info','PageStart 无响应，继续：'+e.message); }
-    }
-    // 4) PageSize
-    if(variant===9){
-      // V5: rows, cols, copies, some_size(u16, 0), is_divide(u8, 0)
-      await makeRequest(frame(TX.SetPageSize, bytes(u16(rows),u16(cols),u16(S.copies||1),u16(0),[0])), [RX.In_SetPageSize], 3000);
-    }else if(ver>=3){
-      await makeRequest(frame(TX.SetPageSize, bytes(u16(rows),u16(cols),u16(S.copies||1))), [RX.In_SetPageSize], 3000);
-    }else{
-      await makeRequest(frame(TX.SetPageSize, bytes(u16(rows),u16(cols))), [RX.In_SetPageSize], 3000);
-      if((S.copies||1)>1) await makeRequest(frame(TX.PrintQuantity, u16(S.copies)), [RX.In_PrintQuantity], 2500);
-    }
-    log('info',`纸张 ${cols}×${rows}px，份数 ${S.copies}，开始发送位图…`);
-    // 5) 位图行
-    const ctx=$('preview').getContext('2d');
-    const {frames}=rowsToFrames(ctx, cols, rows);
-    const total=frames.length;
-    for(let i=0;i<frames.length;i++){
-      if(S.cancelRequested) throw new Error('用户取消');
-      await sendBulk(frames[i]);
-      if(S.rowGap>0) await sleep(S.rowGap);
-      if((i&7)===0){
-        const pct=Math.round((i+1)/total*62);
-        setProgress(pct);
-        setPrintState(`发送位图 ${i+1}/${total} 帧`);
-        // 让 UI 有机会刷新
-        if((i&63)===0) await sleep(0);
-      }
-    }
-    setProgress(66); setPrintState('位图发送完成，PageEnd…');
-    // 6) PageEnd
-    try{ await makeRequest(simpleFrame(TX.PageEnd), [RX.In_PageEnd], 8000); }
-    catch(e){ log('info','PageEnd 无响应，继续：'+e.message); }
-    if(variant===9) await sleep(1000);   // V5 参考实现：PageEnd 后等 1s 再轮询完成
-    // 7) PrintEnd 轮询
-    let done=false, tries=0;
-    for(; tries<40; tries++){
-      if(S.cancelRequested) throw new Error('用户取消');
-      let r=null;
-      try{ r=await makeRequest(simpleFrame(TX.PrintEnd), [RX.In_PrintEnd], 1500); }catch(e){ /* 重试 */ }
-      if(r && r.payload[0]===1){ done=true; break; }
-      setPrintState('等待打印完成… ('+(tries+1)+')'); setProgress(66+Math.min(32,tries));
-      await sleep(250);
-    }
-    setProgress(100);
+    const res=await sendPrintJob({prefix:''});
     const sec=((performance.now()-t0)/1000).toFixed(1);
-    if(done){ setPrintState('打印完成 ✓ '+sec+'s'); toast('打印完成（'+sec+'s）'); }
+    if(res.done){ setPrintState('打印完成 ✓ '+sec+'s'); toast('打印完成（'+sec+'s）'); }
     else { setPrintState('PrintEnd 未确认，请查看打印机'); toast('打印机未确认完成，请查看状态', 3500); }
-    log('info','打印流程结束：'+frames.length+' 帧，用时 '+sec+'s，done='+done);
+    log('info','打印流程结束：'+res.frames+' 帧，用时 '+sec+'s，done='+res.done);
   }catch(e){
     log('err','打印中断：'+(e.message||e));
     pushDiag('print_error');
@@ -986,8 +1059,72 @@ async function doPrint(){
     setPrintState('已中断：'+(e.message||e));
   }finally{
     S.printing=false; $('btnCancel').disabled=true;
-    if(S.connected){ $('btnPrint').disabled=false; setConnUI(true,'已连接 · v'+S.version); }
+    if(S.connected){ setPrintButtons(false); setConnUI(true,'已连接 · v'+S.version); }
     pushDiag('print_end');
+  }
+}
+function parseBatch(){
+  const raw=($('batchData').value||'');
+  return raw.split(/\r?\n/).map(s=>s.trim()).filter(Boolean).map((line,i)=>{
+    const cols=(line.includes('\t')?line.split('\t'):line.split(',')).map(s=>s.trim());
+    return {index:i+1, cols, raw:line};
+  });
+}
+function applyVars(str, rec){
+  return String(str==null?'':str).replace(/\{\{\s*(index|item|\d+)\s*\}\}/g, (m,key)=>{
+    if(key==='index') return String(rec.index);
+    if(key==='item') return rec.raw;
+    const n=parseInt(key,10);
+    return rec.cols[n-1]!==undefined ? rec.cols[n-1] : '';
+  });
+}
+function applyRecord(el, rec){
+  const o={...el};
+  if(o.type==='text') o.text=applyVars(o.text, rec);
+  else if(o.type==='barcode' || o.type==='qr') o.value=applyVars(o.value, rec);
+  return o;
+}
+async function doBatchPrint(){
+  if(!S.connected){ toast('请先连接打印机'); return; }
+  if(S.printing) return;
+  readUI();
+  const recs=parseBatch();
+  if(!recs.length){ toast('请先在「批量数据」里输入至少一行（一行一条记录）', 3800); return; }
+  const batchCopies=Math.max(1, parseInt($('batchCopies').value,10)||1);
+  S.printing=true; S.cancelRequested=false; setProgress(0); setPrintState('批量打印准备中…');
+  setConnUI(true,'已连接 · v'+S.version); setPrintButtons(true); $('btnCancel').disabled=false;
+  const origElements=S.elements, origCopies=S.copies;
+  const t0=performance.now();
+  try{
+    S.copies=batchCopies; $('copies').value=batchCopies;
+    log('info','批量打印开始：'+recs.length+' 条记录，每条 '+batchCopies+' 份');
+    for(let i=0;i<recs.length;i++){
+      if(S.cancelRequested) throw new Error('用户取消');
+      const prefix='[批量 '+(i+1)+'/'+recs.length+']';
+      S.elements=origElements.map(e=>applyRecord(e, recs[i]));
+      redraw();
+      setPrintState(prefix+' 渲染完成，开始打印…');
+      log('info', prefix+' 数据：'+recs[i].raw);
+      const res=await sendPrintJob({prefix:prefix});
+      if(!res.done) log('info', prefix+' PrintEnd 未确认完成');
+      setProgress(Math.round((i+1)/recs.length*100));
+      setPrintState(prefix+' 完成');
+    }
+    const sec=((performance.now()-t0)/1000).toFixed(1);
+    setPrintState('批量打印完成 ✓ '+recs.length+' 条，'+sec+'s');
+    toast('批量打印完成（'+recs.length+' 条，'+sec+'s）');
+    log('info','批量打印结束：'+recs.length+' 条，用时 '+sec+'s');
+  }catch(e){
+    log('err','批量打印中断：'+(e.message||e));
+    pushDiag('batch_error');
+    toast('批量打印中断：'+(e.message||e), 4000);
+    setPrintState('批量中断：'+(e.message||e));
+  }finally{
+    S.elements=origElements; S.copies=origCopies; $('copies').value=origCopies;
+    redraw();
+    S.printing=false; $('btnCancel').disabled=true;
+    if(S.connected){ setPrintButtons(false); setConnUI(true,'已连接 · v'+S.version); }
+    pushDiag('batch_end');
   }
 }
 async function doCancel(){
@@ -1019,6 +1156,38 @@ function readUI(){
   S.chunkGap=parseInt($('chunkGap').value,10)||0;
   S.rowGap=parseInt($('rowGap').value,10)||0;
 }
+async function handleFontFile(file){
+  if(!file) return;
+  try{
+    const buf=await file.arrayBuffer();
+    const name='NBFont_'+Date.now().toString(36);
+    const ff=new FontFace(name, buf);
+    await ff.load();
+    document.fonts.add(ff);
+    const label=file.name.replace(/\.[^.]+$/,'');
+    S.customFonts.push({name,label});
+    $('fontState').textContent='已加载自定义字体：'+file.name+'（在文本的「字体」下拉框中选择）';
+    renderElements(); redraw();
+    log('info','自定义字体已加载：'+file.name+' → '+name);
+    toast('字体已加载：'+label);
+  }catch(e){
+    log('err','字体加载失败：'+(e.message||e));
+    toast('字体加载失败：'+(e.message||e), 4000);
+  }
+}
+function loadWholeLabelImage(file){
+  if(!file) return;
+  const img=new Image();
+  img.onload=()=>{
+    readUI();
+    S.elements=[{id:S.nextId++, type:'image', x:0, y:0, w:S.labelW, h:S.labelH, img:img, name:file.name, fit:'contain', wholeLabel:true}];
+    renderElements(); redraw();
+    log('info','整图标签已载入：'+file.name+'（'+img.naturalWidth+'×'+img.naturalHeight+'）→ 画布 '+getPx().cols+'×'+getPx().rows+'px');
+    toast('整图标签已载入：'+file.name);
+  };
+  img.onerror=()=>toast('图片加载失败');
+  img.src=URL.createObjectURL(file);
+}
 function bindUI(){
   ['labelW','labelH','dpi','headPx','threshold','density','copies','labelType','countsMode','printStartVariant','protoOverride','pageStartMode','speedByte','chunkSize','chunkGap','rowGap'].forEach(id=>{
     $(id).addEventListener('input', ()=>{ readUI(); redraw(); });
@@ -1029,7 +1198,12 @@ function bindUI(){
   $('btnDisconnect').addEventListener('click', ()=>{ try{ if(S.device && S.device.gatt.connected) S.device.gatt.disconnect(); else onDisconnected(); }catch(e){} });
   $('btnCaps').addEventListener('click', ()=>readCapabilities());
   $('btnPrint').addEventListener('click', doPrint);
+  $('btnBatchPrint').addEventListener('click', doBatchPrint);
   $('btnCancel').addEventListener('click', doCancel);
+  $('btnLabelImage').addEventListener('click', ()=>$('labelImageFile').click());
+  $('labelImageFile').addEventListener('change', e=>{ const f=e.target.files&&e.target.files[0]; if(f) loadWholeLabelImage(f); e.target.value=''; });
+  $('btnFontUpload').addEventListener('click', ()=>$('fontFile').click());
+  $('fontFile').addEventListener('change', e=>{ const f=e.target.files&&e.target.files[0]; if(f) handleFontFile(f); e.target.value=''; });
   $('btnClearLog').addEventListener('click', ()=>{ $('log').innerHTML=''; LOG_LINES.length=0; try{localStorage.removeItem(LOG_KEY);}catch(e){} });
   $('btnExportLog').addEventListener('click', exportDiag);
   document.querySelectorAll('[data-add]').forEach(b=>b.addEventListener('click', ()=>addElement(b.dataset.add)));
@@ -1068,7 +1242,7 @@ restoreLog();
 log('info','页面就绪（V4/V5 流程已支持）。请用 Chrome/Edge 打开，点击“连接打印机”。');
 
 /* 调试/测试导出（便于控制台手工发帧） */
-window.NB = { S, TX, RX, frame, connectFrame, simpleFrame, makeRequest, sendControl, sendBulk, redraw, doPrint, FrameParser, zlibCrc32, rowsToFrames, variantSelected, effVer, exportDiag, pushDiag, buildDiag, autoFitLabel, LOG_LINES };
+window.NB = { S, TX, RX, frame, connectFrame, simpleFrame, makeRequest, sendControl, sendBulk, redraw, doPrint, doBatchPrint, sendPrintJob, parseBatch, applyVars, applyRecord, handleFontFile, loadWholeLabelImage, drawImageFit, FrameParser, zlibCrc32, rowsToFrames, variantSelected, effVer, exportDiag, pushDiag, buildDiag, autoFitLabel, LOG_LINES };
 </script>
 </body>
 </html>

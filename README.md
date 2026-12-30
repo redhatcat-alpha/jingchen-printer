@@ -15,7 +15,10 @@
 - **Web 打印控制台**（`web/`，纯静态单页、无构建步骤）
   - Web Bluetooth 连接 NIIMBOT 打印机（Service `e7810a71-…c3f2` / Characteristic `bef8d6c9-…9f9f`）
   - 自动 `Connect(0xC1)` 握手、协议版本协商（v0/v1/v3/v4/v5）、读取能力 TLV 与型号 ID
-  - 可视化定义打印内容：文本（字号/粗体/对齐/行距）、CODE128 一维码、二维码、图片，mm 坐标定位，实时预览
+  - 可视化定义打印内容：文本（字体/字号/粗体/对齐/行距）、CODE128 一维码、二维码、图片，mm 坐标定位，实时预览
+  - **整图标签**：上传图片直接作为整张标签；支持 完整显示 / 裁剪填满 / 拉伸填满
+  - **文本字体**：内置 微软雅黑 / 黑体 / 宋体 / 楷体 / 仿宋 / 等线 / Arial / Times New Roman / Courier New，并支持上传 `.ttf/.otf/.woff/.woff2` 自定义字体
+  - **批量打印**：一行一条记录（逗号/Tab 分隔），在文本/条码/二维码中用 `{{1}}`、`{{2}}`…、`{{item}}`、`{{index}}` 引用字段，逐条渲染打印
   - 按协议代际自动选择打印序列：**V4**（7B PrintStart + PageStart + 6B PageSize）与 **V5**（9B PrintStart + 9B PageSize + 跳过 PageStart）
   - 打印机异常反推：窄幅打印头自动适配标签尺寸（如 D11_Pro 144px@300dpi → 12.2×30mm 窄标签模板）
   - 通信日志（TX/RX 十六进制）、诊断导出、诊断自动上传（`POST /diag`）

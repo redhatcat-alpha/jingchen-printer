@@ -109,6 +109,24 @@ class TestWebPage(unittest.TestCase):
         self.assertEqual(errors, [])
         page.close()
 
+    def test_fonts_and_batch_helpers(self):
+        page, errors = self._page()
+        self.assertGreaterEqual(page.locator('#elements select[data-field="fontFamily"]').count(), 1)
+        page.locator('#elements select[data-field="fontFamily"]').first.select_option(label="宋体")
+        self.assertIn("SimSun", page.evaluate("window.NB.S.elements[0].fontFamily"))
+        page.fill("#batchData", "商品A,6901234567892,12.50\n商品B,6901234567893,18.00")
+        res = page.evaluate(
+            """() => {
+                const N = window.NB, recs = N.parseBatch();
+                return { n: recs.length, v: N.applyVars('{{index}}|{{1}}|{{2}}', recs[1]) };
+            }"""
+        )
+        self.assertEqual(res["n"], 2)
+        self.assertEqual(res["v"], "2|商品B|6901234567893")
+        self.assertTrue(page.locator("#btnBatchPrint").is_disabled())  # not connected yet
+        self.assertEqual(errors, [])
+        page.close()
+
 
 if __name__ == "__main__":
     unittest.main()
