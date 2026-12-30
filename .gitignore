@@ -1,0 +1,32 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Web runtime output
+web/diag/
+web/server.log
+web/server.err.log
+web/_inline_check.js
+web/page_*.png
+
+# Local diagnostics / captures
+*.hprof
+*.btsnoop
+*.btsnoop_hci.log
+*.pcap
+*.pcapng
+*.apk
+*.dex
+*.so
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

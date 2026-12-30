@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Run protocol unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Check JavaScript syntax
+        run: |
+          python - <<'PY'
+          import re, pathlib
+          html = pathlib.Path('web/printer.html').read_text(encoding='utf-8')
+          scripts = re.findall(r'<script(?![^>]*src=)[^>]*>(.*?)</script>', html, re.S)
+          assert scripts, 'inline script not found'
+          pathlib.Path('web/_inline_check.js').write_text(scripts[-1], encoding='utf-8')
+          PY
+          node --check web/_inline_check.js
+          rm web/_inline_check.js
